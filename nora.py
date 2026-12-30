@@ -13,11 +13,16 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+try:
+    import readline                        # 矢印・BackSpace・Delete で直せるようにする
+except ImportError:
+    readline = None
+
 MODEL = "g26"                              # ollama list に出る名前
 URL = "http://127.0.0.1:11434/api/chat"
 HERE = Path(__file__).resolve().parent
-SEIKAKU = HERE / "性格.txt"
-NIKKI = HERE / "日記.md"
+SEIKAKU = HERE / "soul.txt"
+NIKKI = HERE / "diary.md"
 YOMU = 5000                                # 読み返す日記の長さ（文字）。長いほど遅い
 YOUBI = "月火水木金土日"
 
@@ -69,8 +74,17 @@ def kiku(system, user, think=True):
     return "".join(out).strip()
 
 
+def kaku():
+    """ひとことを書いてもらう。変な文字（制御文字）が混ざったら、伝えずに書き直し。"""
+    while True:
+        s = input("今日のひとこと: ").strip()
+        if all(c.isprintable() or c in "\n\t\u3000" for c in s):
+            return s
+        print("変な文字が混ざっていたので、まだ伝えていません。もう一度書いてください。")
+
+
 def main():
-    hitokoto = " ".join(sys.argv[1:]).strip() or input("今日のひとこと: ").strip()
+    hitokoto = " ".join(sys.argv[1:]).strip() or kaku()
     if not hitokoto:
         sys.exit("何も書かれていないので、起こさずに終わります。")
     now = datetime.datetime.now()
