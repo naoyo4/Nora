@@ -32,7 +32,10 @@ summary:focus-visible, button:focus-visible { outline:2px solid var(--link); out
 article { padding:.75rem 0 1.75rem; }
 article + article { border-top:1px dashed var(--line); padding-top:1.5rem; }
 #diary { margin-top:1.25rem; }
-time { display:block; font-size:.85rem; color:var(--sub); }
+time { font-size:.85rem; color:var(--sub); }
+.copy { border:0; padding:.2rem .5rem; font-size:.8rem; color:var(--link); text-decoration:underline; }
+details, article { scroll-margin-top:.5rem; }
+article.here { border-left:3px solid var(--link); padding-left:1rem; }
 .hito { margin:.5rem 0 1rem; font-size:.9rem; line-height:1.75; color:var(--sub); white-space:pre-wrap; overflow-wrap:anywhere; }
 .nora { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 footer { border-top:1px solid var(--line); padding-top:1.5rem; font-size:.9rem; color:var(--sub); }
@@ -58,6 +61,23 @@ footer p { margin:0 0 .9rem; }
 <script>
 const box = document.getElementById("diary"), btn = document.getElementById("order");
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; }
+// 日付や時刻への直リンク。?d=2026-12-31 か ?d=2026-12-31-1015（# でも同じ）
+function link(id, label) {
+  const b = el("button", "copy", label), url = `${location.origin}${location.pathname}?d=${id}`;
+  b.type = "button";
+  b.onclick = () => navigator.clipboard.writeText(url).then(() => { b.textContent = "写しました"; setTimeout(() => { b.textContent = label; }, 1500); })
+    .catch(() => prompt("このリンクを写してください", url));
+  return b;
+}
+function jump(nodes) {
+  const id = location.hash.slice(1) || new URLSearchParams(location.search).get("d");
+  const to = id && document.getElementById("d" + id), day = to && to.closest("details");
+  if (!day) return;
+  nodes.forEach(x => { x.open = x === day; });
+  document.querySelectorAll(".here").forEach(x => x.classList.remove("here"));
+  if (to !== day) to.classList.add("here");
+  to.scrollIntoView();
+}
 function parse(md) {
   return md.replace(/\r/g, "").split(/\n(?=## \d{4}-)/).filter(s => s.startsWith("## ")).map(s => {
     const nl = s.indexOf("\n"), body = s.slice(nl + 1).trim();
@@ -72,10 +92,15 @@ fetch("diary.md", { cache: "no-cache" }).then(r => { if (!r.ok) throw 0; return 
   const nodes = [...days].map(([k, list]) => {
     const [, m, r] = k.match(/^\d{4}-(\d\d-\d\d)(.*)$/), [mo, da] = m.split("-").map(Number);
     const det = document.createElement("details"), sum = el("summary", "", `${++n}日目　${mo}月${da}日${r}`);
+    const id = k.slice(0, 10), seen = {};
+    det.id = "d" + id;
     sum.append(el("span", "", `${list.length}回`));
-    det.append(sum, ...list.map(d => {
-      const a = document.createElement("article");
-      a.append(el("time", "", d.hi.slice(-5)));
+    det.append(sum, link(id, "この日へのリンクを写す"), ...list.map(d => {
+      const a = document.createElement("article"), ji = d.hi.slice(-5).replace(":", "");
+      seen[ji] = (seen[ji] || 0) + 1;                      // 同じ分に二回話したら、二回目に -2 を付ける
+      const at = `${id}-${ji}${seen[ji] > 1 ? "-" + seen[ji] : ""}`;
+      a.id = "d" + at;
+      a.append(el("time", "", d.hi.slice(-5)), link(at, "リンク"));
       if (d.hito) a.append(el("p", "hito", d.hito));
       a.append(el("p", "nora", d.nora));
       return a;
@@ -85,6 +110,8 @@ fetch("diary.md", { cache: "no-cache" }).then(r => { if (!r.ok) throw 0; return 
   if (nodes[0]) nodes[0].open = true;
   box.replaceChildren(...nodes);
   document.getElementById("tools").hidden = false;
+  jump(nodes);
+  addEventListener("hashchange", () => jump(nodes));
   let newest = true;
   btn.onclick = () => { newest = !newest; box.replaceChildren(...nodes.reverse()); btn.textContent = newest ? "古い日から並べる" : "新しい日から並べる"; };
   const all = document.getElementById("all");
